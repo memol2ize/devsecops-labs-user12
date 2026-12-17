@@ -1,22 +1,39 @@
 const express = require('express');
+
 const app = express();
-const port = 3000;
+const port = process.env.PORT || 3000;
 
-// [ช่องโหว่ SAST/Code Smell]
-var secretKey = 'my-insecure-key'; 
+app.disable('x-powered-by');
 
-// [ช่องโหว่ Security (Insecure Function)]
-app.get('/unsafe-api', (req, res) => {
-  const user_input = req.query.data;
-  eval(user_input); // <-- SonarQube จะตรวจจับ
-  res.send(`Data received: ${user_input}`);
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/\//g, '&#x2F;');
+}
+
+app.get('/safe-api', (req, res) => {
+  res.type('text/plain').send(`Data received safely: ${escapeHtml(req.query.data)}`);
 });
 
 app.get('/', (req, res) => {
   res.send('Hello DevSecOps World!!');
 });
 
-app.listen(port, () => {
-  console.log(`App listening at http://localhost:${port}`);
-});
-module.exports = app; // ให้ Jest + supertest เรียกใช้ app ได้
+app.start = function start(portOverride) {
+  if (!process.env.APP_SECRET) {
+    console.warn('Warning: APP_SECRET is not set');
+  }
+
+  const listenPort = portOverride === undefined ? port : portOverride;
+  const server = app.listen(listenPort, () => {
+    console.log(`App listening at http://localhost:${server.address().port}`);
+  });
+
+  return server;
+};
+
+module.exports = app;
